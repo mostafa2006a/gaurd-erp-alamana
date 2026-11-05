@@ -17,6 +17,8 @@ const Auth=(()=>{
   }
   const current=()=>me?{...me}:null;
   const can=p=>Boolean(me&&(PERMS[me.role]||[]).includes(p));
+  /* v9: هل الصفحة مسموحة لهذا المستخدم؟ (المدير والمستخدم بلا قيود: كل الصفحات) */
+  const canPage=p=>{if(!me||me.role==='admin')return true;const s=me.scope;return !(s&&Array.isArray(s.pages)&&s.pages.length)||s.pages.includes(p)};
   const fail=r=>({ok:false,msg:(r.data&&r.data.error)||'تعذر تنفيذ العملية'});
 
   function expired(){if(!me)return;me=null;users=[];clearInterval(idleTimer);cb.logout();showOverlay('login','انتهت الجلسة. سجّل الدخول من جديد.')}
@@ -40,7 +42,7 @@ const Auth=(()=>{
   function hideOverlay(){const el=document.getElementById('authOverlay');if(el)el.remove();document.body.classList.remove('locked')}
   function showOverlay(mode,msg){
     document.body.classList.add('locked');const el=overlay();const setupMode=mode==='setup';
-    el.innerHTML=`<div class="auth-card"><div class="auth-brand"><img class="auth-logo" src="${typeof LOGO_DATA!=='undefined'?LOGO_DATA:'logo.png'}" alt="الأمانة"><div><div class="auth-title">مؤسسة الأمانة</div><div class="auth-sub">${setupMode?'إنشاء حساب المدير (أول تشغيل)':'تسجيل الدخول'}</div></div></div>
+    el.innerHTML=`<button type="button" class="icon-btn auth-theme" data-theme-toggle aria-label="تبديل الوضع الليلي">☾</button><div class="auth-card"><div class="auth-brand"><img class="auth-logo" src="${typeof LOGO_DATA!=='undefined'?LOGO_DATA:'logo.png'}" alt="الأمانة"><div><div class="auth-title">مؤسسة الأمانة</div><div class="auth-sub">${setupMode?'إنشاء حساب المدير (أول تشغيل)':'تسجيل الدخول'}</div></div></div>
     ${msg?`<div class="auth-msg ${setupMode?'':'info'}">${esc(msg)}</div>`:''}
     <form id="authForm" autocomplete="on" novalidate>
       ${setupMode?'<label>الاسم</label><input id="aName" autocomplete="name" />':''}
@@ -52,6 +54,7 @@ const Auth=(()=>{
       <button class="btn primary auth-btn" id="aSubmit" type="submit">${setupMode?'إنشاء الحساب والدخول':'دخول'}</button>
     </form>
     <div class="auth-foot">${setupMode?'هذا الحساب هو المدير ويمكنه إضافة بقية المستخدمين لاحقًا.':'البيانات محفوظة على خادم المكتب.'}</div></div>`;
+    if(window.Theme)Theme.paint();
     const err=m=>{const e=el.querySelector('#authErr');e.textContent=m;e.style.display=m?'block':'none'};
     el.querySelector('#aShow').addEventListener('change',e=>{el.querySelectorAll('input[data-pw]').forEach(i=>{i.type=e.target.checked?'text':'password'})});
     el.querySelectorAll('input[type=password]').forEach(i=>{i.dataset.pw='1'});
@@ -77,5 +80,5 @@ const Auth=(()=>{
     if(r.data.user)await startSession(r.data.user,true);
     else showOverlay(r.data.setup?'setup':'login');
   }
-  return {init,login,logout,current,can,list,refreshUsers,addUser,updateUser,deleteUser,changeOwnPassword,setup,api,ROLES};
+  return {init,login,logout,current,can,canPage,list,refreshUsers,addUser,updateUser,deleteUser,changeOwnPassword,setup,api,ROLES};
 })();

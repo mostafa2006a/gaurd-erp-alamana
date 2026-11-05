@@ -1,0 +1,5 @@
+# /etc/caddy/Caddyfile  — يجلب شهادة HTTPS تلقائيًا. غيّر الدومين.
+app.example.com {
+    encode gzip
+    reverse_proxy 127.0.0.1:8765
+}

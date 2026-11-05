@@ -1,0 +1,19 @@
+{
+  "name": "amanah-guard-cloudflare",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "db:schema": "wrangler d1 execute amanah --remote --file=schema.sql",
+    "db:import": "wrangler d1 execute amanah --remote --file=migrate_data.sql",
+    "backup": "node backup.mjs"
+  },
+  "devDependencies": {
+    "wrangler": "^4.151.3"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "workerd@1.20261019.1": true
+  }
+}

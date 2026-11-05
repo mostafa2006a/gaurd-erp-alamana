@@ -8,6 +8,7 @@
 | **VPS** (Hostinger/Contabo/DigitalOcean) | ✅ الأفضل — الطريقة (أ) |
 | **cPanel فيه "Setup Python App"** | ✅ الطريقة (ب) |
 | استضافة PHP عادية بدون Python | ❌ لا تعمل |
+| **Cloudflare Workers + D1** (بدون سيرفر، رابط مجاني `workers.dev`) | ✅ الطريقة (ج) — مجلد `cloudflare/` |
 
 > استخدم **دومين فرعي** (مثل `app.example.com`) وليس مسارًا فرعيًا (`example.com/app`).
 
@@ -62,3 +63,25 @@ python3 db_tools.py reset-admin    # نسيت كلمة مرور المدير ا�
 - مجلد البيانات **خارج** مجلد الموقع العام.
 - كلمات مرور المدير قوية، والمحاسبون بدور "محاسب"، وغيرهم "مشاهدة".
 - قفل تلقائي: 5 محاولات خاطئة لكل حساب، و20 لكل IP.
+
+---
+## (ج) Cloudflare Workers + D1 — بدون سيرفر
+نسخة من الخادم بلغة JavaScript في `cloudflare/src/worker.js` بنفس واجهة `/api/`، وقاعدة البيانات **D1** (SQLite على Cloudflare). الواجهة نفسها بدون تعديل.
+يلزم: حساب Cloudflare مجاني + Node.js 18+. **لا يلزم دومين**: الرابط يكون `https://amanah-guard.<حسابك>.workers.dev`.
+
+```bash
+cd cloudflare
+npm install
+npx wrangler login                 # يفتح المتصفح لتسمح بالدخول إلى حسابك
+npx wrangler d1 create amanah      # انسخ database_id الناتج إلى wrangler.jsonc
+python export_to_d1.py             # يحوّل ../data/amanah.db إلى migrate_data.sql
+npm run db:import                  # يرفع البيانات إلى D1
+python set_password.py mostafa     # كلمة مرور جديدة لكل حساب منقول (يطلبها السكربت)
+npm run deploy                     # ينشر الموقع ويطبع الرابط
+```
+- للتجربة محليًا قبل النشر: `npm run dev` ثم افتح `http://127.0.0.1:8787`.
+- **لماذا كلمة مرور جديدة؟** Cloudflare لا يقبل أكثر من 100 ألف تكرار PBKDF2، والحسابات القديمة بـ 200 ألف. تُستخدم `set_password.py` أيضًا إذا نسي المدير كلمة المرور.
+- **النسخ الاحتياطي:** D1 يحفظ تلقائيًا ويتيح الرجوع لأي لحظة خلال آخر 7 أيام في الخطة المجانية (30 يومًا في المدفوعة) (`npx wrangler d1 time-travel restore amanah --timestamp=...`). ولنسخة على جهازك: `npm run backup` (تُحفظ في `cloudflare/backups/`).
+- **التحديث:** بعد تعديل ملفات الواجهة أو الخادم شغّل `npm run deploy` فقط، والبيانات لا تتأثر.
+- **الخطة المجانية** تسمح بـ 100 ألف طلب يوميًا و5 جيجا لقاعدة D1، وهذا يكفي جدًا. إذا ظهر خطأ "exceeded CPU" عند الدخول فالحل خطة Workers Paid (5 دولار شهريًا).
+- لربط دومين لاحقًا: Workers & Pages ← amanah-guard ← Settings ← Domains & Routes ← Add Custom Domain.

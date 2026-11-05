@@ -1,0 +1,19 @@
+{
+  "id": "/",
+  "name": "مؤسسة الأمانة — إدارة الحراسة",
+  "short_name": "الأمانة",
+  "description": "إدارة الحراسة والحسابات: الموظفون، الحضور، المرتبات، السلف، الخزينة، الشركاء",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#F4F4F1",
+  "theme_color": "#F4F4F1",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

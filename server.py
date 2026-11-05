@@ -35,9 +35,17 @@ LEGACY_STATE, LEGACY_USERS = DATA / 'state.json', DATA / 'users.json'
 
 STATIC = {'/': 'index.html', '/index.html': 'index.html', '/app.js': 'app.js',
           '/auth.js': 'auth.js', '/style.css': 'style.css',
-          '/logo.js': 'logo.js', '/logo.png': 'logo.png'}
+          '/logo.js': 'logo.js', '/logo.png': 'logo.png',
+          # v8: الوضع الليلي + تثبيت كتطبيق (PWA)
+          '/theme.js': 'theme.js', '/pwa-install.js': 'pwa-install.js', '/sw.js': 'sw.js',
+          # v9: Excel + الميزات الجديدة
+          '/xlsx.js': 'xlsx.js', '/extras.js': 'extras.js',
+          '/manifest.webmanifest': 'manifest.webmanifest',
+          '/icons/icon-192.png': 'icons/icon-192.png', '/icons/icon-512.png': 'icons/icon-512.png',
+          '/icons/maskable-512.png': 'icons/maskable-512.png', '/icons/apple-touch-icon.png': 'icons/apple-touch-icon.png'}
 MIME = {'.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8',
-        '.css': 'text/css; charset=utf-8', '.png': 'image/png'}
+        '.css': 'text/css; charset=utf-8', '.png': 'image/png',
+        '.webmanifest': 'application/manifest+json; charset=utf-8'}
 ROLES = {'admin': 'مدير', 'accountant': 'محاسب', 'viewer': 'مشاهدة'}
 PERMS = {'admin': {'write', 'backup', 'restore', 'users'}, 'accountant': {'write', 'backup'}, 'viewer': set()}
 
@@ -107,6 +115,8 @@ def ensure_ready():
         c = connect()
         try:
             c.executescript(SCHEMA)
+            if 'scope' not in [r['name'] for r in c.execute('PRAGMA table_info(users)')]:
+                c.execute('ALTER TABLE users ADD COLUMN scope TEXT')  # v8: صلاحيات الصفحات والشركات
             c.execute("INSERT OR IGNORE INTO meta(key, value) VALUES('rev', '0')")
             c.execute("INSERT OR IGNORE INTO meta(key, value) VALUES('schema', '1')")
             if LEGACY_STATE.exists() or LEGACY_USERS.exists():
@@ -293,7 +303,166 @@ def check_pw(u, pw):
 
 def public(u):
     return {'id': u['id'], 'name': u['name'], 'username': u['username'], 'role': u['role'],
-            'active': bool(u['active']), 'lastLogin': u['last_login'], 'createdAt': u['created_at']}
+            'active': bool(u['active']), 'lastLogin': u['last_login'], 'createdAt': u['created_at'],
+            'scope': user_scope(u, raw=True)}
+
+
+# ---------- v8: صلاحيات أدق — صفحات وشركات لكل مستخدم ----------
+# scope = {"pages": [...] أو null = كل الصفحات, "companies": [...] أو null = كل الشركات}. المدير بلا قيود دائمًا.
+# - القراءة: المستخدم المقيّد بشركات يستلم بيانات شركاته فقط (scope_filter).
+# - الحفظ: تُدمج تعديلاته مع بيانات باقي الشركات كما هي (scope_merge)، ويُرفض أي تعديل
+#   خارج صفحاته (scope_pages_check) أو خارج شركاته.
+PAGES = ('dashboard', 'companies', 'employees', 'attendance', 'payroll', 'loans', 'cash',
+         'settlements', 'partners', 'profits', 'reports', 'settings')
+PAGE_KEYS = {
+    'companies': {'companies'}, 'employees': {'employees'}, 'attendance': {'attendance'},
+    'payroll': {'payroll', 'loans', 'cash'},
+    'loans': {'loans', 'cash', 'transfers', 'interLoans', 'interRepays'},
+    'cash': {'cash', 'revenues', 'expenses', 'loans', 'transfers', 'partnerPayments', 'interLoans', 'interRepays'},
+    'settlements': {'partnerPayments', 'partnerAdjustments', 'cash', 'settlements'},
+    'partners': {'partnerPayments', 'partnerAdjustments', 'cash'},
+    'settings': {'settings'},
+}
+KEY_LABELS = {'companies': 'الشركات', 'employees': 'الموظفين', 'attendance': 'الحضور', 'payroll': 'المرتبات',
+              'loans': 'السلف', 'cash': 'الخزينة', 'revenues': 'الإيرادات', 'expenses': 'المصروفات',
+              'transfers': 'التحويلات', 'partnerPayments': 'مدفوعات الشركاء', 'partnerAdjustments': 'مبالغ الشركاء',
+              'settings': 'الإعدادات', 'interLoans': 'السلف بين الشركات', 'interRepays': 'سداد السلف بين الشركات'}
+CO_FIELDS = ('companyId', 'fromCompanyId', 'toCompanyId')
+
+
+def user_scope(u, raw=False):
+    """صلاحيات المستخدم أو None (بلا قيود). raw=True يعيدها حتى للمدير (لعرضها في شاشة المستخدمين)."""
+    try:
+        s = json.loads(u['scope'] or 'null') if 'scope' in u.keys() else None
+    except (ValueError, TypeError):
+        s = None
+    if not isinstance(s, dict) or (not s.get('pages') and not s.get('companies')):
+        return None
+    if u['role'] == 'admin' and not raw:
+        return None
+    return {'pages': s.get('pages') or None, 'companies': s.get('companies') or None}
+
+
+def clean_scope(v):
+    if v is None:
+        return None
+    if not isinstance(v, dict):
+        raise ApiError(400, 'صلاحيات غير صالحة')
+    pages = [p for p in (v.get('pages') or []) if p in PAGES]
+    cos = [str(x)[:80] for x in (v.get('companies') or []) if isinstance(x, str) and x][:100]
+    if not pages and not cos:
+        return None
+    return json.dumps({'pages': pages or None, 'companies': cos or None}, ensure_ascii=False, separators=(',', ':'))
+
+
+def _visible(coll, it, cos, username):
+    if coll == 'companies':
+        return isinstance(it, dict) and it.get('id') in cos
+    if coll == 'audit':
+        return isinstance(it, dict) and it.get('by') == username
+    if not isinstance(it, dict):
+        return True
+    return all(it[f] in cos for f in CO_FIELDS if it.get(f))
+
+
+def _emp_ids(emps, cos):
+    return {e.get('id') for e in (emps or []) if isinstance(e, dict) and e.get('companyId') in cos}
+
+
+def scope_filter(st, scope, username):
+    cos = scope and scope.get('companies')
+    if not st or not cos:
+        return st
+    emp = _emp_ids(st.get('employees'), cos)
+    out = {}
+    for k, v in st.items():
+        if k == 'attendance' and isinstance(v, dict):
+            out[k] = {mk: ({e: r for e, r in row.items() if e in emp} if isinstance(row, dict) else row) for mk, row in v.items()}
+        elif k == 'payroll' and isinstance(v, dict):
+            out[k] = {mk: ({**p, 'items': {e: i for e, i in (p.get('items') or {}).items() if e in emp}}
+                           if isinstance(p, dict) else p) for mk, p in v.items()}
+        elif isinstance(v, list):
+            out[k] = [it for it in v if _visible(k, it, cos, username)]
+        else:
+            out[k] = v
+    return out
+
+
+def scope_merge(old, new, scope, username):
+    cos = scope and scope.get('companies')
+    if not cos or not old:
+        return new
+    deny = ApiError(403, 'لا تملك صلاحية على هذه الشركة')
+    res = {}
+    for k in list(old) + [k for k in new if k not in old]:
+        ov, nv = old.get(k), new.get(k)
+        if k not in new:
+            res[k] = ov
+        elif isinstance(ov, list) and isinstance(nv, list):
+            by_id, no_id = {}, []
+            for it in nv:
+                if not _visible(k, it, cos, username):
+                    raise deny
+                i = it.get('id') if isinstance(it, dict) else None
+                if isinstance(i, (str, int)) and not isinstance(i, bool) and i not in by_id:
+                    by_id[i] = it
+                else:
+                    no_id.append(it)
+            out, used = [], set()
+            for it in ov:
+                i = it.get('id') if isinstance(it, dict) else None
+                if _visible(k, it, cos, username):
+                    if i in by_id and i not in used:
+                        out.append(by_id[i])
+                        used.add(i)
+                else:
+                    if i in by_id:
+                        raise deny
+                    out.append(it)
+            res[k] = out + [it for i, it in by_id.items() if i not in used] + no_id
+        else:
+            res[k] = nv
+    emp_new, emp_old = _emp_ids(res.get('employees'), cos), _emp_ids(old.get('employees'), cos)
+    for k in ('attendance', 'payroll'):
+        ov, nv = old.get(k), new.get(k)
+        if not isinstance(ov, dict) or not isinstance(nv, dict):
+            continue
+        out = {}
+        for mk in list(ov) + [m for m in nv if m not in ov]:
+            o = ov.get(mk) if isinstance(ov.get(mk), dict) else {}
+            n = nv.get(mk) if isinstance(nv.get(mk), dict) else {}
+            if k == 'attendance':
+                if any(e not in emp_new for e in n):
+                    raise deny
+                m = {e: r for e, r in o.items() if e not in emp_old}
+                m.update(n)
+                out[mk] = m
+            else:
+                ni = n.get('items') or {}
+                if any(e not in emp_new for e in ni):
+                    raise deny
+                items = {e: x for e, x in (o.get('items') or {}).items() if e not in emp_old}
+                items.update(ni)
+                out[mk] = {**(({**o, **n}) if mk in nv else o), 'items': items}
+        res[k] = out
+    return res
+
+
+def scope_pages_check(old, new, scope):
+    pages = scope and scope.get('pages')
+    if not pages or old is None:
+        return
+    allowed = {'audit'}
+    for p in pages:
+        allowed |= PAGE_KEYS.get(p, set())
+    for k in set(old) | set(new):
+        a, b = old.get(k), new.get(k)
+        if a == b or k in allowed:
+            continue
+        if k == 'settings' and isinstance(a, dict) and isinstance(b, dict) and \
+                {**a, 'lastBackupAt': None} == {**b, 'lastBackupAt': None}:
+            continue  # النسخة الاحتياطية تحدّث تاريخ آخر نسخة فقط
+        raise ApiError(403, f'لا تملك صلاحية تعديل {KEY_LABELS.get(k, k)}')
 
 
 def valid_username(s):
@@ -378,9 +547,9 @@ def api_route(c, method, path, d, headers, ip, secure):
         need(c, headers, touch=False)
         return 200, {'rev': int(meta_get(c, 'rev', '0')), 'by': meta_get(c, 'updated_by'), 'at': meta_get(c, 'updated_at')}, None
     if path == '/api/state' and method == 'GET':
-        need(c, headers)
+        u = need(c, headers)
         st = load_state(c)
-        return 200, {'rev': st['rev'], 'state': st['state']}, None
+        return 200, {'rev': st['rev'], 'state': scope_filter(st['state'], user_scope(u), u['username'])}, None
     if path == '/api/state' and method == 'PUT':
         return put_state(c, d, headers)
     if path == '/api/password' and method == 'POST':
@@ -466,6 +635,13 @@ def put_state(c, d, headers):
     restore = bool(d.get('restore'))
     if restore and 'restore' not in PERMS[u['role']]:
         raise ApiError(403, 'الاسترجاع للمدير فقط')
+    scope = user_scope(u)
+    if scope:
+        if restore:
+            raise ApiError(403, 'الاسترجاع للمدير فقط')
+        old = load_state(c)['state']  # لو تغيّرت بعد القراءة يرفض save_state الحفظ بـ 409
+        st = scope_merge(old, st, scope, u['username'])
+        scope_pages_check(old, st, scope)
     if restore:
         make_backup(force=True)
     rev = save_state(c, st, u['username'], d.get('baseRev'), restore)
@@ -496,10 +672,10 @@ def add_user(c, d, headers):
         raise ApiError(400, 'دور غير صالح')
     if len(pw) < MIN_PW:
         raise ApiError(400, f'كلمة المرور لا تقل عن {MIN_PW} أحرف')
-    cred = make_cred(pw)
+    cred, scope = make_cred(pw), clean_scope(d.get('scope'))
     try:
-        c.execute('INSERT INTO users(id, name, username, role, active, salt, hash, iter, created_at, last_login) VALUES(?,?,?,?,?,?,?,?,?,?)',
-                  ('USR-' + secrets.token_hex(5), name, username, role, 1, cred['salt'], cred['hash'], cred['iter'], now_iso(), None))
+        c.execute('INSERT INTO users(id, name, username, role, active, salt, hash, iter, created_at, last_login, scope) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+                  ('USR-' + secrets.token_hex(5), name, username, role, 1, cred['salt'], cred['hash'], cred['iter'], now_iso(), None, scope))
     except sqlite3.IntegrityError:
         raise ApiError(409, 'اسم المستخدم مستخدم من قبل')
     return 200, {'ok': True}, None
@@ -532,6 +708,12 @@ def user_item(c, method, uid, d, headers):
         c.execute('UPDATE users SET salt=?, hash=?, iter=? WHERE id=?', (cred['salt'], cred['hash'], cred['iter'], uid))
     name = str(d.get('name', '')).strip() or u['name']
     c.execute('UPDATE users SET name=?, role=?, active=? WHERE id=?', (name, role, 1 if active else 0, uid))
+    if 'scope' in d:
+        sc = clean_scope(d.get('scope'))
+        if sc != u['scope']:
+            c.execute('UPDATE users SET scope=? WHERE id=?', (sc, uid))
+            if uid != me['id'] and role != 'admin':
+                c.execute('DELETE FROM sessions WHERE uid=?', (uid,))  # يعيد الدخول فيستلم بيانات صلاحياته الجديدة
     if not active:
         c.execute('DELETE FROM sessions WHERE uid=?', (uid,))
     return 200, {'ok': True}, None
@@ -540,8 +722,9 @@ def user_item(c, method, uid, d, headers):
 # ---------- طبقة HTTP المشتركة (تخدم http.server و WSGI) ----------
 def sec_headers(secure):
     h = {'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer',
-         'Content-Security-Policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
-                                    "connect-src 'self'; frame-ancestors 'none'"}
+         'Content-Security-Policy': "default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+                                    "font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; "
+                                    "connect-src 'self'; manifest-src 'self'; worker-src 'self'; frame-ancestors 'none'"}
     if secure:
         h['Strict-Transport-Security'] = 'max-age=31536000'
     return h

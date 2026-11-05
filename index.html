@@ -1,17 +1,28 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-  <link rel="icon" type="image/png" href="logo.png">
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#0f172a" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#F4F4F1" />
   <title>مؤسسة الأمانة | إدارة الحراسة</title>
-  <link rel="stylesheet" href="style.css" />
+  <link rel="icon" type="image/png" href="logo.png">
+  <!-- تثبيت كتطبيق (PWA) -->
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="الأمانة" />
+  <!-- الخط العربي (بدون إنترنت يعمل بخط Segoe UI / Tahoma) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" />
+  <link rel="stylesheet" href="style.css?v=9" />
+  <script src="theme.js?v=9"></script>
 </head>
 <body>
-  <div id="toast" class="toast"></div>
+  <div id="toast" class="toast" role="status"></div>
   <div class="app-shell">
-    <aside class="sidebar">
+    <aside class="sidebar" id="sidebar">
       <div class="brand">
         <img class="brand-logo" src="logo.png" alt="الأمانة">
         <div>
@@ -31,12 +42,15 @@
       <header class="topbar">
         <button id="menuBtn" class="icon-btn" aria-label="القائمة">☰</button>
         <div class="page-context">
+          <div class="crumbs" id="crumbs"><span>الأمانة</span><i>‹</i><b>لوحة التحكم</b></div>
           <div id="pageTitle" class="page-title">لوحة التحكم</div>
           <div id="pageSubtitle" class="page-subtitle">إدارة مايفين وايوان من مكان واحد</div>
         </div>
         <div class="top-actions">
-          <select id="companyFilter" class="select compact"></select>
-          <button class="btn primary" id="quickBackup">نسخة احتياطية</button>
+          <select id="companyFilter" class="select compact" aria-label="الشركة"></select>
+          <button class="btn ghost small" id="installBtn" hidden>⊕ تثبيت التطبيق</button>
+          <button class="icon-btn" data-theme-toggle aria-label="تبديل الوضع الليلي">☾</button>
+          <button class="btn primary" id="quickBackup" title="نسخة احتياطية">⤓ <span class="lbl">نسخة احتياطية</span></button>
         </div>
       </header>
 
@@ -44,17 +58,20 @@
     </main>
   </div>
 
+  <!-- شريط الهاتف السفلي (يظهر على الشاشات الصغيرة فقط) -->
+  <nav class="bottom-nav" id="bottomNav" aria-label="التنقل السريع"></nav>
+
   <template id="dashboardTemplate">
-    <div class="grid cards-4">
-      <div class="stat-card"><div class="stat-label">رصيد مايفين</div><div class="stat-value" id="statMavenCash">0 ج</div><div class="stat-note">آخر رصيد محسوب</div></div>
-      <div class="stat-card"><div class="stat-label">رصيد ايوان</div><div class="stat-value" id="statEwanCash">0 ج</div><div class="stat-note">آخر رصيد محسوب</div></div>
-      <div class="stat-card"><div class="stat-label">إجمالي المرتبات</div><div class="stat-value" id="statPayroll">0 ج</div><div class="stat-note">حسب السجلات المعتمدة</div></div>
-      <div class="stat-card"><div class="stat-label">إجمالي السلف</div><div class="stat-value" id="statLoans">0 ج</div><div class="stat-note">الرصيد القائم</div></div>
+    <div class="grid cards-4 swipe">
+      <div class="stat-card hero"><div class="stat-label">رصيد مايفين</div><div class="stat-value" id="statMavenCash">0 ج</div><div class="stat-note">آخر رصيد محسوب</div></div>
+      <div class="stat-card hero dark"><div class="stat-label">رصيد ايوان</div><div class="stat-value" id="statEwanCash">0 ج</div><div class="stat-note">آخر رصيد محسوب</div></div>
+      <div class="stat-card hero orange"><div class="stat-label">إجمالي المرتبات</div><div class="stat-value" id="statPayroll">0 ج</div><div class="stat-note">حسب السجلات المعتمدة</div></div>
+      <div class="stat-card hero rose"><div class="stat-label">إجمالي السلف</div><div class="stat-value" id="statLoans">0 ج</div><div class="stat-note">الرصيد القائم</div></div>
     </div>
 
     <div class="grid two-col section-gap">
       <div class="panel">
-        <div class="panel-head"><h3>ملخص الشركات</h3><span class="muted">بيانات محدثة محليًا</span></div>
+        <div class="panel-head"><h3>ملخص الشركات</h3><span class="muted">بيانات محدثة من الخادم</span></div>
         <div id="companySummary"></div>
       </div>
       <div class="panel">
@@ -64,13 +81,16 @@
     </div>
 
     <div class="panel section-gap">
-      <div class="panel-head"><h3>آخر حركات الخزينة</h3><button class="btn ghost" data-route="cash">عرض الخزينة</button></div>
+      <div class="panel-head"><h3>آخر حركات الخزينة</h3><button class="btn ghost small" data-route="cash">عرض الخزينة</button></div>
       <div class="table-wrap"><table><thead><tr><th>التاريخ</th><th>الشركة</th><th>البيان</th><th>البند</th><th>الإيراد</th><th>المنصرف</th><th>الرصيد</th></tr></thead><tbody id="recentCash"></tbody></table></div>
     </div>
   </template>
 
-  <script src="logo.js"></script>
-  <script src="auth.js"></script>
-  <script src="app.js"></script>
+  <script src="logo.js?v=9"></script>
+  <script src="auth.js?v=9"></script>
+  <script src="pwa-install.js?v=9"></script>
+  <script src="xlsx.js?v=9"></script>
+  <script src="extras.js?v=9"></script>
+  <script src="app.js?v=9"></script>
 </body>
 </html>

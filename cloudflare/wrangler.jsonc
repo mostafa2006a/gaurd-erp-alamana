@@ -1,0 +1,14 @@
+// إعداد Cloudflare Worker لتطبيق الأمانة. database_id يُملأ من ناتج: npx wrangler d1 create amanah
+{
+  "name": "amanah-guard",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-06-01",
+  "build": { "command": "node build.mjs" },
+  "rules": [{ "type": "Text", "globs": ["**/*.sql"], "fallthrough": true }],
+  "assets": { "directory": "public", "binding": "ASSETS", "run_worker_first": true, "html_handling": "none" },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "amanah", "database_id": "e9e0db17-2885-44aa-b4ff-727dd853ea0e" }
+  ],
+  "vars": { "PW_ITER": "100000" },
+  "observability": { "enabled": true }
+}

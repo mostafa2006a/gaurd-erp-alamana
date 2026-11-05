@@ -1,0 +1,16 @@
+# بيانات التشغيل الحقيقية والنسخ الاحتياطية — لا تُرفع
+data/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+_backup_*/
+__pycache__/
+*.pyc
+
+# Cloudflare
+cloudflare/node_modules/
+cloudflare/public/
+cloudflare/.wrangler/
+cloudflare/migrate_data.sql
+cloudflare/backups/
