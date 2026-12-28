@@ -8,9 +8,26 @@ User=amanah
 WorkingDirectory=/opt/amanah
 Environment=AMANAH_DATA=/var/lib/amanah
 Environment=AMANAH_PORT=8765
+# الأسرار (رابط التنبيهات) في ملف منفصل لا يقرؤه إلا root:  AMANAH_ALERT_URL=https://...
+EnvironmentFile=-/etc/amanah.env
 ExecStart=/usr/bin/python3 /opt/amanah/server.py --local
 Restart=always
 RestartSec=3
+
+# أقل صلاحيات: الخدمة تكتب في مجلد البيانات فقط، وباقي النظام للقراءة أو مخفي عنها
+UMask=0077
+NoNewPrivileges=true
+CapabilityBoundingSet=
+ProtectSystem=strict
+ReadWritePaths=/var/lib/amanah
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
 
 [Install]
 WantedBy=multi-user.target

@@ -4,16 +4,18 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
-    "deploy": "wrangler deploy",
-    "db:schema": "wrangler d1 execute amanah --remote --file=schema.sql",
-    "db:import": "wrangler d1 execute amanah --remote --file=migrate_data.sql",
-    "backup": "node backup.mjs"
+    "deploy": "wrangler deploy --env=",
+    "deploy:staging": "wrangler deploy --env staging",
+    "db:schema": "wrangler d1 execute amanah --env= --remote --file=schema.sql",
+    "db:import": "wrangler d1 execute amanah --env= --remote --file=migrate_data.sql",
+    "backup": "node backup.mjs",
+    "audit": "npm audit"
   },
   "devDependencies": {
-    "wrangler": "^4.151.3"
+    "wrangler": "^4.177.0"
   },
   "allowScripts": {
     "esbuild@0.28.2": true,
-    "workerd@1.20261019.1": true
+    "workerd@1.20261217.1": true
   }
 }

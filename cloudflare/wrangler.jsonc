@@ -1,4 +1,5 @@
 // إعداد Cloudflare Worker لتطبيق الأمانة. database_id يُملأ من ناتج: npx wrangler d1 create amanah
+// الأسرار لا تُكتب هنا أبدًا. رابط التنبيهات: npx wrangler secret put ALERT_URL
 {
   "name": "amanah-guard",
   "main": "src/worker.js",
@@ -10,5 +11,17 @@
     { "binding": "DB", "database_name": "amanah", "database_id": "e9e0db17-2885-44aa-b4ff-727dd853ea0e" }
   ],
   "vars": { "PW_ITER": "100000" },
-  "observability": { "enabled": true }
+  "observability": { "enabled": true },
+
+  // بيئة الاختبار: رابط وقاعدة ومستخدمون منفصلون تمامًا عن الإنتاج.
+  // مرة واحدة: npx wrangler d1 create amanah-staging  ثم ضع database_id الناتج هنا، ثم npm run deploy:staging
+  "env": {
+    "staging": {
+      "name": "amanah-guard-staging",
+      "d1_databases": [
+        { "binding": "DB", "database_name": "amanah-staging", "database_id": "ضع-هنا-رقم-قاعدة-الاختبار" }
+      ],
+      "vars": { "PW_ITER": "100000", "ISSUER": "Amanah TEST" }
+    }
+  }
 }

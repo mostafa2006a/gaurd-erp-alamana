@@ -1,0 +1,8 @@
+# متابعة التحديثات الأمنية لأداة النشر. المكتبات لا تدخل في الكود المنشور؛ هي على جهاز من ينشر فقط.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /cloudflare
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 2
