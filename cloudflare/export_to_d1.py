@@ -30,14 +30,18 @@ def main():
         sys.exit(f'لم أجد قاعدة البيانات: {SRC}')
     c = sqlite3.connect(f'file:{SRC}?mode=ro', uri=True)
     lines = [(HERE / 'schema.sql').read_text(encoding='utf-8')]
-    lines += [f'DELETE FROM {t};' for t in ('sessions', 'login_fails', *TABLES)]
+    lines += [f'DELETE FROM {t};' for t in ('sessions', 'login_fails', 'audit_log', *TABLES)]
     counts, tables = {}, {k: list(v) for k, v in TABLES.items()}
     # v8: صلاحيات الصفحات والشركات — تُنقل فقط إن وُجدت (العمود يضيفه الخادم تلقائيًا في D1)
-    if 'scope' in [r[1] for r in c.execute('PRAGMA table_info(users)')] and \
-            c.execute('SELECT COUNT(*) FROM users WHERE scope IS NOT NULL').fetchone()[0]:
-        tables['users'].append('scope')
+    # v10: ربط هواتف المديرين وسجل العمليات يُنقلان كما هما
+    have = [r[1] for r in c.execute('PRAGMA table_info(users)')]
+    for col in ('scope', 'mfa'):
+        if col in have and c.execute(f'SELECT COUNT(*) FROM users WHERE {col} IS NOT NULL').fetchone()[0]:  # nosec B608 — اسم ثابت من السطر السابق
+            tables['users'].append(col)
+    if c.execute("SELECT COUNT(*) FROM sqlite_master WHERE name='audit_log'").fetchone()[0]:
+        tables['audit_log'] = ['at', 'username', 'ip', 'event', 'detail']
     for t, cols in tables.items():
-        rows = c.execute(f'SELECT {", ".join(cols)} FROM {t}').fetchall()
+        rows = c.execute(f'SELECT {", ".join(cols)} FROM {t}').fetchall()  # nosec B608 — أسماء ثابتة من TABLES
         counts[t] = len(rows)
         lines += [f'INSERT INTO {t}({", ".join(cols)}) VALUES({", ".join(lit(v) for v in r)});' for r in rows]
     old = [r[0] for r in c.execute('SELECT username FROM users WHERE iter > 100000')]
