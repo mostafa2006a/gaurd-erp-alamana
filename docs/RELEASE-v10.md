@@ -16,11 +16,23 @@
 
 ## 2. خطوات النشر
 
-### Cloudflare
+### أولًا: على بيئة الاختبار (يكمل أدلة 17 و25 قبل لمس الموقع الحقيقي)
 
 ```bash
 cd cloudflare
-npm install                        # يحتاج Node.js 22.19 أو أحدث
+npm install                                 # يحتاج Node.js 22.19 أو أحدث
+npx wrangler login
+npx wrangler d1 create amanah-staging       # ضع الرقم الناتج في env.staging داخل wrangler.jsonc
+npm run deploy:staging                      # يطبع رابط الاختبار
+python ../release_check.py https://رابط-الاختبار
+npx wrangler secret put ALERT_URL --env staging
+```
+
+ثم افتح رابط الاختبار، وأنشئ مديرًا تجريبيًا، واضغط «تجربة التنبيه» من الإعدادات. لا تضع هنا بيانات موظفين حقيقية.
+
+### ثانيًا: الموقع الحقيقي على Cloudflare
+
+```bash
 npm run backup                     # نسخة قبل أي شيء
 python ../restore_test.py          # بند 26: يجرّب استعادتها ويكتب تقريرًا
 npm run deploy
