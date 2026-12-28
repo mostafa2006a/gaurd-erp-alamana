@@ -11,6 +11,21 @@ from datetime import datetime
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+NOTES = '''## أخطاء كانت في v9 وأُصلحت في v10
+
+1. معرّفات وأرقام من البيانات كانت تُعرض داخل الصفحة بدون ترميز، فيمكن لنسخة JSON مستوردة أن تشغّل كودًا في 5 صفحات — عالية — `app.js` و`extras.js`
+2. الخادم كان يحفظ أي قيمة: مبلغ نصي أو سالب، أو تاريخ 30 فبراير — عالية — `save_state` في `server.py` و`worker.js`
+3. سجل العمليات كانت تكتبه الواجهة، فيمكن تغيير الاسم فيه أو مسحه — متوسطة — `save_state`
+4. تغيير كلمة المرور لم يكن يخرج باقي الأجهزة — متوسطة — `change_password`
+5. أداة النشر كان فيها 5 ثغرات معروفة، منها 3 عالية — `cloudflare/package-lock.json`
+
+## ما لا تغطيه هذه الاختبارات
+
+- ملفات `.bat` نفسها.
+- الموقع الفعلي وشهادته: `python release_check.py https://رابط-الموقع` بعد النشر.
+- استعادة بياناتك الحقيقية: `python restore_test.py`.
+- وصول التنبيه إلى هاتف حقيقي: زر «تجربة التنبيه» في الإعدادات.
+'''
 LAYERS = (('unit', 'وحدات (قواعد ورموز)'), ('integration', 'الخادم وقاعدة البيانات'), ('e2e', 'متصفح حقيقي'))
 
 
@@ -65,7 +80,7 @@ def main(argv):
         lines += ['## ما فشل', ''] + [f'- {f}' for f in fails] + ['']
     if skips:
         lines += ['## ما لم يعمل وسببه', ''] + [f'- {n} اختبار: {why}' for why, n in skips.items()] + ['']
-    lines += ['## ما نجح', '', 'الرقم في أول الاسم هو رقم البند في قائمة الـ27. كل اختبار خادم يعمل على server.py (TestPython) وعلى خادم Cloudflare (TestWorker).', '']
+    lines += [NOTES, '## ما نجح', '', 'الرقم في أول الاسم هو رقم البند في قائمة الـ27. كل اختبار خادم يعمل 3 مرات: server.py مباشرة (TestPython)، وبطريقة cPanel (TestHosting)، وخادم Cloudflare (TestWorker).', '']
     for label in dict.fromkeys(a for a, _ in passed):
         lines += [f'### {label}', ''] + [f'- {n}' for a, n in passed if a == label] + ['']
     lines += ['## طريقة التشغيل', '', 'على Windows: `run-tests.bat`، أو `python tests/run_all.py`.', '']
