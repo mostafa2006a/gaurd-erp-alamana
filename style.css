@@ -82,7 +82,7 @@ h3{font-weight:600}
 .user-box{padding:10px 12px;margin-bottom:8px;border-radius:var(--r-md);background:var(--surface-muted);border:1px solid var(--border)}
 .user-box:empty{display:none}
 .user-name{font-weight:600}.user-role{font-size:12px;color:var(--text-muted);margin-bottom:8px}
-.user-actions{display:flex;gap:6px}
+.user-actions{display:flex;gap:6px;flex-wrap:wrap}
 .sync-badge{font-size:12px;padding:6px 10px;border-radius:var(--r-sm);margin-bottom:8px;background:var(--surface-muted)}
 .sync-badge:empty{display:none}
 .sync-badge.ok{color:var(--primary-ink);background:var(--primary-soft)}.sync-badge.busy{color:var(--warning);background:var(--warning-soft)}.sync-badge.err{color:var(--danger);background:var(--danger-soft)}
@@ -220,8 +220,8 @@ tfoot td{font-weight:600;background:var(--surface-muted)}
 
 /* ---------- الدخول ---------- */
 body.locked .app-shell,body.locked .bottom-nav{display:none!important}
-.auth-overlay{position:fixed;inset:0;z-index:90;display:flex;align-items:center;justify-content:center;padding:20px;background:var(--bg)}
-.auth-card{width:100%;max-width:400px;background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:28px;box-shadow:var(--shadow-pop);animation:sui-card .35s var(--ease) both}
+.auth-overlay{position:fixed;inset:0;z-index:90;display:flex;align-items:flex-start;justify-content:center;padding:20px;background:var(--bg);overflow:auto}
+.auth-card{width:100%;max-width:400px;margin:auto;background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:28px;box-shadow:var(--shadow-pop);animation:sui-card .35s var(--ease) both}
 .auth-brand{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;margin-bottom:18px}
 .auth-logo{width:150px;height:auto;display:block;margin:0 auto 4px;background:#fff;border-radius:14px;padding:6px}
 .auth-title{font-size:20px;font-weight:700;color:var(--gold-ink)}
@@ -236,6 +236,30 @@ body.locked .app-shell,body.locked .bottom-nav{display:none!important}
 .auth-msg.info{background:var(--info-soft);color:var(--info)}
 .auth-foot{margin-top:14px;color:var(--text-muted);font-size:12px;text-align:center}
 .auth-theme{position:fixed;top:14px;left:14px}
+/* v10: التحقق بخطوتين */
+.auth-logo.small{width:96px}
+.auth-steps{margin:0 0 6px;padding-inline-start:20px;font-size:13px;color:var(--text-2);line-height:1.7}
+.auth-steps li{margin-bottom:10px}.auth-steps li::marker{font-weight:700;color:var(--primary-ink)}
+.auth-qr{width:200px;max-width:100%;margin:10px auto;border-radius:var(--r-md);overflow:hidden;border:1px solid var(--border)}
+.auth-qr svg{display:block;width:100%;height:auto}
+.auth-alt{font-size:12px;color:var(--text-muted)}.auth-alt a{color:var(--info);font-weight:600}
+.auth-key{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px;padding:8px 10px;border-radius:var(--r-sm);background:var(--surface-muted)}
+.auth-key code{font-size:12.5px;letter-spacing:.04em;overflow-wrap:anywhere;user-select:all}
+.auth-card input.auth-code{text-align:center;font-size:22px;letter-spacing:.22em;font-variant-numeric:tabular-nums}
+.auth-codes{list-style:none;margin:4px 0 14px;padding:12px;display:grid;grid-template-columns:1fr 1fr;gap:8px;border-radius:var(--r-md);background:var(--surface-muted)}
+.auth-codes li{text-align:center}.auth-codes code{font-size:15px;font-weight:600;user-select:all}
+.auth-btn+.auth-btn{margin-top:8px}
+.sr-only{position:absolute!important;width:1px;height:1px;margin:-1px!important;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+/* v10: سجل الخادم */
+.log-detail{white-space:pre-line;min-width:260px;max-width:620px;max-height:9.5em;overflow:auto;overflow-wrap:anywhere;font-size:12px;line-height:1.7}
+.log-table td{vertical-align:top}
+@media(max-width:760px){
+  .log-table,.log-table tbody{display:block;min-width:0;width:100%}
+  .log-table thead{display:none}
+  .log-table tr{display:block;padding:10px 12px;border-bottom:1px solid var(--border)}
+  .log-table td{display:inline-block;border:0;padding:2px 0;margin-inline-end:10px;white-space:normal}
+  .log-table td:nth-child(4){display:block;margin:4px 0 0}.log-table .log-detail{min-width:0;max-width:none}
+}
 
 /* ---------- الأرباح (أعمدة) ---------- */
 .bars{margin-top:16px;display:grid;gap:6px}

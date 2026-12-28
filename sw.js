@@ -2,7 +2,7 @@
 // - الشبكة أولًا: أي تحديث للواجهة يظهر فورًا، والنسخة المخزنة تُستخدم فقط عند انقطاع الاتصال.
 // - روابط /api لا تُخزَّن أبدًا: البيانات تأتي دائمًا من الخادم.
 // عند كل تحديث للواجهة غيّر رقم الإصدار هنا حتى تُحذف النسخ القديمة.
-const CACHE = 'amanah-shell-v9';
+const CACHE = 'amanah-shell-v10';
 const SHELL = [
   '/',
   '/style.css',
@@ -13,6 +13,7 @@ const SHELL = [
   '/pwa-install.js',
   '/xlsx.js',
   '/extras.js',
+  '/qr.js',
   '/logo.png',
   '/manifest.webmanifest',
   '/icons/icon-192.png',

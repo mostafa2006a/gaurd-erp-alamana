@@ -4,6 +4,7 @@
    3) إيصال مرتب لكل حارس: طباعة + صورة + واتساب      ← slipReceipt
    4) السلف بين الشركات (سلف ويرد) مع السداد والأرصدة   ← interLoansPanel
    5) صلاحيات أدق: صفحات وشركات لكل مستخدم (واجهة)    ← scopeFields
+   6) v10 إعدادات المدير: سجل الخادم والتنبيهات والخصوصية ← adminSettingsHtml
    يُحمَّل قبل app.js ويستخدم دواله وقت التشغيل فقط (state, esc, fmt, openModal …). */
 
 function saveBlob(name, blob) {
@@ -134,6 +135,7 @@ function impGuess(K, rows) {
   return best;
 }
 
+const impTooBig = (texts, nums) => (texts.some(([t, n]) => [...t].length > n) ? 'نص أطول من المسموح' : nums.some(([v, n]) => v > n) ? 'رقم أكبر من المسموح' : '');
 function impBuild(kind) {
   const rows = (IMP.sheets[IMP.sheet] || { rows: [] }).rows, map = IMP.map, defCo = IMP.defCo;
   const get = (r, k) => (map[k] === undefined || map[k] === '' ? '' : r[map[k]]);
@@ -150,6 +152,7 @@ function impBuild(kind) {
       const name = cleanText(get(r, 'name')), no = cleanText(get(r, 'employeeNo')), rate = parseNum(get(r, 'dailyRate'));
       rec = { employeeNo: no, name, companyId, job: cleanText(get(r, 'job')) || 'غفر', dailyRate: rate > 0 ? rate : 200, phone: cleanPhone(get(r, 'phone')) };
       if (!err && !name) err = 'بدون اسم';
+      if (!err) err = impTooBig([[name, 120], [no, 40], [rec.job, 80], [rec.phone, 20]], [[rec.dailyRate, 1e6]]);
       if (!err) {
         const sig = companyId + '|' + nameSig(name), sigNo = no ? companyId + '#' + no : '';
         if (dupEmployee(name, no, companyId)) err = 'موجود مسبقًا';
@@ -161,6 +164,7 @@ function impBuild(kind) {
       rec = { companyId, date, description: cleanText(get(r, 'description')), category: cleanText(get(r, 'category')) || 'أخرى', income, expense, holder: cleanText(get(r, 'holder')), note: cleanText(get(r, 'note')) };
       if (!err && !date) err = 'تاريخ غير صالح';
       if (!err && !(income > 0 || expense > 0)) err = 'بدون مبلغ';
+      if (!err) err = impTooBig([[rec.description, 500], [rec.category, 80], [rec.holder, 120], [rec.note, 1000]], [[income, 1e9], [expense, 1e9]]);
       if (!err && state.cash.some(x => x.companyId === companyId && x.date === date && num(x.income) === income && num(x.expense) === expense && arNorm(x.description) === arNorm(rec.description))) err = 'موجودة مسبقًا';
     }
     out.push({ line: i + 1, rec, err });
@@ -229,7 +233,7 @@ function openImport(kind) {
   const K = IMPORT_KINDS[kind];
   if (!state.companies.length) return alert('أضف شركة أولًا');
   Object.assign(IMP, { kind, file: '', sheets: [], sheet: 0, hdr: 0, map: {}, recs: [], defCo: currentCompany !== 'all' ? currentCompany : state.companies[0].id });
-  const coOpts = state.companies.map(c => `<option value="${c.id}" ${c.id === IMP.defCo ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
+  const coOpts = state.companies.map(c => `<option value="${esc(c.id)}" ${c.id === IMP.defCo ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
   const body = `<div class="muted" style="margin-bottom:12px">${K.help}</div>
     <div class="field-grid">
       <div class="field span-2"><label>ملف Excel (.xlsx) أو CSV</label><input id="impFile" type="file" accept=".xlsx,.csv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" /></div>
@@ -420,7 +424,7 @@ function interLoansPanel() {
   const rows = list.map(l => {
     const paid = ilRepaid(l), rest = ilRest(l), n = state.interRepays.filter(r => r.loanId === l.id).length;
     return `<tr><td>${esc(l.date)}</td><td>${esc(companyName(l.fromCompanyId))}</td><td>${esc(companyName(l.toCompanyId))}</td><td>${fmt(l.amount)}</td><td>${fmt(paid)}</td><td><b>${fmt(rest)}</b></td><td>${esc(l.description || '')}</td><td>${rest > 0 ? '<span class="pill orange">قائمة</span>' : '<span class="pill green">مسددة</span>'}</td>
-      <td><div class="btn-group" style="flex-wrap:nowrap">${rest > 0 ? `<button class="btn small success" data-action="repay-interloan" data-id="${l.id}">سداد</button>` : ''}${n ? `<button class="btn small ghost" data-action="report-interloan-repays" data-id="${l.id}">السدادات (${n})</button>` : ''}<button class="btn small danger" data-action="delete-interloan" data-id="${l.id}">حذف</button></div></td></tr>`;
+      <td><div class="btn-group" style="flex-wrap:nowrap">${rest > 0 ? `<button class="btn small success" data-action="repay-interloan" data-id="${esc(l.id)}">سداد</button>` : ''}${n ? `<button class="btn small ghost" data-action="report-interloan-repays" data-id="${esc(l.id)}">السدادات (${n})</button>` : ''}<button class="btn small danger" data-action="delete-interloan" data-id="${esc(l.id)}">حذف</button></div></td></tr>`;
   }).join('');
   return `<div class="panel section-gap"><div class="panel-head"><div><h3>السلف بين الشركات (سلف ويرد)</h3><div class="muted">شركة تُسلّف أخرى ثم تسترد المبلغ على دفعات، ويظهر المتبقي بين كل شركتين. الحركات تُسجَّل في خزينة الشركتين تلقائيًا.</div></div>
     <div class="btn-group"><button class="btn small ghost" data-action="report-interloans-print">طباعة</button><button class="btn small ghost" data-action="report-interloans-xlsx">Excel</button><button class="btn small primary" data-action="add-interloan">+ سلفة بين الشركات</button></div></div>
@@ -434,7 +438,7 @@ function ilCashRows(ref, payerId, receiverId, date, amount, outDesc, inDesc, not
 }
 function addInterLoan() {
   if (state.companies.length < 2) return alert('تحتاج شركتين على الأقل');
-  const opts = sel => state.companies.map(c => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
+  const opts = sel => state.companies.map(c => `<option value="${esc(c.id)}" ${c.id === sel ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
   const a = currentCompany !== 'all' ? currentCompany : state.companies[0].id, b = (state.companies.find(c => c.id !== a) || {}).id;
   openModal('سلفة بين الشركات', `<div class="muted" style="margin-bottom:12px">يخرج المبلغ من خزينة الشركة المُسلِّفة ويدخل خزينة المستلفة، ويبقى دينًا على المستلفة حتى تسدده.</div>
     <div class="field-grid"><div class="field"><label>المُسلِّفة (يخرج منها)</label><select id="fFrom">${opts(a)}</select></div><div class="field"><label>المستلفة (يدخل لها)</label><select id="fTo">${opts(b)}</select></div>
@@ -503,7 +507,7 @@ function interRepaysModal(loanId) {
     const reps = state.interRepays.filter(r => r.loanId === loanId).sort((a, b) => String(a.date).localeCompare(String(b.date)));
     wrap.innerHTML = `<div class="modal" role="dialog" aria-modal="true"><div class="modal-head"><h3>سدادات السلفة — ${esc(companyName(l.toCompanyId))} ← ${esc(companyName(l.fromCompanyId))}</h3><button class="close-btn" aria-label="إغلاق">✕</button></div>
       <div class="modal-body"><div class="muted" style="margin-bottom:10px">أصل السلفة ${fmt(l.amount)} — المسترد ${fmt(ilRepaid(l))} — المتبقي ${fmt(ilRest(l))}</div>
-      <div class="table-wrap"><table><thead><tr><th>التاريخ</th><th>المبلغ</th><th>ملاحظة</th><th></th></tr></thead><tbody>${reps.map(r => `<tr><td>${esc(r.date)}</td><td>${fmt(r.amount)}</td><td>${esc(r.note || '')}</td><td>${Auth.can('write') ? `<button class="btn small danger" data-del="${r.id}">حذف</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">لا توجد سدادات.</td></tr>'}</tbody></table></div></div>
+      <div class="table-wrap"><table><thead><tr><th>التاريخ</th><th>المبلغ</th><th>ملاحظة</th><th></th></tr></thead><tbody>${reps.map(r => `<tr><td>${esc(r.date)}</td><td>${fmt(r.amount)}</td><td>${esc(r.note || '')}</td><td>${Auth.can('write') ? `<button class="btn small danger" data-del="${esc(r.id)}">حذف</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">لا توجد سدادات.</td></tr>'}</tbody></table></div></div>
       <div class="modal-foot"><button class="btn ghost" data-close>إغلاق</button></div></div>`;
     wrap.querySelector('.close-btn').onclick = () => wrap.remove();
     wrap.querySelector('[data-close]').onclick = () => wrap.remove();
@@ -561,8 +565,92 @@ function scopeLabel(u) {
   return `<div style="white-space:normal;min-width:180px"><span class="pill blue" title="الصفحات">${esc(p)}</span> <span class="pill gray" title="الشركات">${esc(c)}</span></div>`;
 }
 
+/* ===================== 6) v10: إعدادات المدير — سجل الخادم، والتنبيهات، وبيانات الموظفين السابقين ===================== */
+const LOG = { items: [], more: false };
+/* يضيف اسم الموظف بجوار رقمه. السجل نفسه لا يحفظ الأسماء */
+const logText = t => esc(t || '').replace(/EMP-[A-Za-z0-9_.:-]+/g, id => { const e = state.employees.find(x => x.id === id); return e ? `${id} (${esc(e.name)})` : id; });
+const logRow = a => `<tr><td>${esc(String(a.at || '').replace('T', ' ').slice(0, 16))}</td><td>${esc(a.username || '—')}</td><td><b>${esc(a.event)}</b></td><td><div class="log-detail">${logText(a.detail)}</div></td><td dir="ltr">${esc(a.ip || '')}</td></tr>`;
+async function loadLog(older) {
+  const last = LOG.items[LOG.items.length - 1];
+  const r = await Auth.api('GET', '/api/audit' + (older && last ? '/' + last.id : ''));
+  const body = document.getElementById('logRows');
+  if (!body) return;
+  if (r.status !== 200) { body.innerHTML = `<tr><td colspan="5" class="empty">تعذر تحميل السجل.</td></tr>`; return; }
+  LOG.items = older ? LOG.items.concat(r.data.items) : r.data.items;
+  LOG.more = r.data.more;
+  body.innerHTML = LOG.items.map(logRow).join('') || `<tr><td colspan="5" class="empty">لا توجد عمليات.</td></tr>`;
+  document.getElementById('logMore').hidden = !LOG.more;
+}
+function logXlsx() {
+  const rows = [['التاريخ', 'المستخدم', 'العملية', 'التفاصيل', 'عنوان IP'], ...LOG.items.map(a => [a.at, a.username || '', a.event, a.detail || '', a.ip || ''])];
+  saveBlob(`سجل_العمليات_${today()}.xlsx`, XLSX.write([{ name: 'سجل العمليات', rows, bold: [0] }]));
+}
+
+/* مدة الاحتفاظ ببيانات الموظف السابق: 5 سنوات على الأقل (ملف العامل والدفاتر الضريبية)، وتُحسب من نهاية سنة آخر نشاط له */
+const RETENTION = [60, 72, 84, 120];
+const retentionMonths = () => (RETENTION.includes(state.settings.retentionMonths) ? state.settings.retentionMonths : 60);
+function lastActivity(e) {
+  let m = '';
+  const add = k => { if (/^\d{4}-\d{2}$/.test(k) && k > m) m = k; };
+  Object.entries(state.attendance).forEach(([k, v]) => { if (v && v[e.id] && Object.keys(v[e.id]).length) add(k); });
+  Object.entries(state.payroll).forEach(([k, v]) => { const it = ((v && v.items) || {})[e.id]; if (it && it.paid) add(k); });
+  state.loans.forEach(l => { if (l.employeeId === e.id) { add(String(l.month || '')); add(String(l.date || '').slice(0, 7)); } });
+  if (!m) { const t = parseInt(String(e.id).split('-')[1], 36); if (t > 1.5e12 && t <= Date.now()) add(new Date(t).toISOString().slice(0, 7)); }
+  return m;
+}
+const formerAlias = e => `موظف سابق ${String(e.id).slice(-5)}`;
+function formerEmployees() {
+  const now = new Date();
+  return state.employees.filter(e => !e.active && e.name !== formerAlias(e)).map(e => {
+    const last = lastActivity(e), due = state.loans.filter(l => l.employeeId === e.id).reduce((t, l) => t + Math.max(0, num(l.amount) - num(l.repaid)), 0);
+    const end = last ? new Date(Number(last.slice(0, 4)), 12 + retentionMonths(), 1) : null;  // أول يوم بعد انتهاء المدة
+    return { e, last, due, ready: Boolean(end && now >= end && !due) };
+  });
+}
+function hideFormer(id) {
+  const x = formerEmployees().find(f => f.e.id === id);
+  if (!x || !x.ready) return;
+  const e = x.e, alias = formerAlias(e), swap = t => String(t || '').split(e.name).join(alias);
+  if (!confirm(`إخفاء بيانات «${e.name}» نهائيًا؟\nيُحذف الاسم والرقم الوظيفي ورقم الهاتف، وتبقى المبالغ كما هي. لا تفعل ذلك لو بينكما قضية قائمة.`)) return;
+  const refs = new Set(state.loans.filter(l => l.employeeId === id).map(l => l.id));
+  state.loans.forEach(l => { if (l.employeeId === id && l.note) l.note = swap(l.note); });
+  state.cash.forEach(c => {
+    if (!refs.has(c.ref) && !(String(c.ref || '').startsWith('PAY-') && String(c.ref).endsWith('-' + id))) return;
+    c.description = swap(c.description); if (c.note) c.note = swap(c.note);
+  });
+  Object.assign(e, { name: alias, phone: '', employeeNo: '' });
+  audit('إخفاء بيانات موظف سابق', { employeeId: id });
+  saveState(); render(); showToast('أُخفيت البيانات الشخصية وبقيت المبالغ');
+}
+function adminSettingsHtml() {
+  const former = formerEmployees(), ready = former.filter(f => f.ready);
+  return `<div class="grid two-col section-gap"><div class="panel"><div class="panel-head"><h3>التنبيهات</h3><button class="btn small primary" data-action="alert-test">تجربة التنبيه</button></div>
+    <div class="muted">يصل تنبيه إلى هاتف المسؤول عند قفل محاولات الدخول، أو خطأ في الخادم، أو استرجاع نسخة، أو ربط هاتف مدير. التنبيه لا يحمل أسماء ولا مبالغ.</div></div>
+    <div class="panel"><div class="panel-head"><h3>بيانات الموظفين السابقين</h3><select id="retMonths" class="select compact" aria-label="مدة الاحتفاظ">${RETENTION.map(n => `<option value="${n}" ${n === retentionMonths() ? 'selected' : ''}>${n / 12} سنوات</option>`).join('')}</select></div>
+    <div class="muted">بعد انتهاء المدة من نهاية سنة آخر نشاط، يمكنك إخفاء الاسم والهاتف والرقم الوظيفي مع بقاء المبالغ. غير النشطين الآن: ${former.length}، وانتهت مدتهم: ${ready.length}.</div>
+    ${ready.map(f => `<div class="company-row"><span>${esc(f.e.name)} <span class="muted">آخر نشاط ${esc(f.last)}</span></span><button class="btn small danger" data-action="hide-former" data-id="${esc(f.e.id)}">إخفاء البيانات</button></div>`).join('')}</div></div>
+    <div class="panel section-gap"><div class="panel-head"><div><h3>سجل العمليات</h3><div class="muted">يكتبه الخادم وحده: من، ومتى، وما الذي تغيّر فعلًا. لا يمكن تعديله أو حذفه من التطبيق.</div></div><button class="btn small ghost" data-action="log-xlsx">⤓ Excel</button></div>
+    <div class="table-wrap"><table class="log-table"><thead><tr><th>التاريخ</th><th>المستخدم</th><th>العملية</th><th>التفاصيل</th><th>عنوان IP</th></tr></thead><tbody id="logRows"><tr><td colspan="5" class="empty">جارٍ التحميل…</td></tr></tbody></table></div>
+    <button class="btn ghost small" id="logMore" data-action="log-more" style="margin-top:10px" hidden>عرض الأقدم</button></div>`;
+}
+function bindAdminSettings() {
+  document.getElementById('retMonths').addEventListener('change', e => { state.settings.retentionMonths = Number(e.target.value); audit('تعديل مدة الاحتفاظ', { months: state.settings.retentionMonths }); saveState(); render(); });
+  loadLog();
+}
+async function alertTest(b) {
+  b.disabled = true;
+  const r = await Auth.api('POST', '/api/alert-test', {});
+  b.disabled = false;
+  showToast(r.status === 200 ? 'أُرسل التنبيه ✓ تأكد أنه وصل إلى هاتف المسؤول' : (r.data && r.data.error) || 'تعذر الإرسال', 7000);
+  loadLog();
+}
+
 /* ===================== أزرار الصفحات (يستدعيها handleClick في app.js) ===================== */
 const EXTRA_ACTIONS = {
+  'alert-test': b => alertTest(b),
+  'log-more': () => loadLog(true),
+  'log-xlsx': () => logXlsx(),
+  'hide-former': b => hideFormer(b.dataset.id),
   'import-employees': () => openImport('employees'),
   'import-cash': () => openImport('cash'),
   'report-employees-xlsx': () => employeesXlsx(),

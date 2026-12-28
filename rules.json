@@ -1,0 +1,222 @@
+{
+  "_": "مخطط التحقق من المدخلات على الخادم. يستخدمه server.py و cloudflare/src/worker.js معًا، ويُطبَّق على كل قيمة جديدة أو متغيرة قبل الحفظ. t = النوع، min/max = الطول للنصوص والمدى للأرقام، req = مطلوب، ref = لازم يشير إلى سجل موجود، pii = بيان شخصي لا تُكتب قيمته في سجل العمليات، quiet = قيمة مشتقة لا تُكتب في السجل، noOld = عند التعديل تُكتب القيمة الجديدة فقط.",
+  "version": 1,
+  "id": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}$",
+  "idDeny": ["constructor", "prototype", "toString", "toLocaleString", "valueOf", "hasOwnProperty", "isPrototypeOf", "propertyIsEnumerable"],
+  "maxRecords": 100000,
+  "statuses": ["حاضر", "غياب", "إجازة", "مرضية", "عطلة"],
+  "why": {
+    "type": "نوع القيمة غير صحيح",
+    "required": "حقل مطلوب",
+    "empty": "لا يمكن أن يكون فارغًا",
+    "long": "أطول من المسموح ({max} حرفًا)",
+    "chars": "يحتوي على رموز غير مسموحة",
+    "range": "خارج الحدود المسموحة (من {min} إلى {max})",
+    "int": "لازم يكون رقمًا صحيحًا",
+    "date": "تاريخ غير صالح",
+    "month": "شهر غير صالح",
+    "enum": "قيمة غير مسموحة",
+    "ref": "يشير إلى سجل غير موجود",
+    "id": "معرّف غير صالح",
+    "dup": "معرّف مكرر أو مفقود",
+    "unknown": "حقل غير معروف",
+    "many": "عدد السجلات أكبر من المسموح ({max})",
+    "differ": "لازم تكون الشركتان مختلفتين",
+    "rates": "مجموع نسب الشركاء أكبر من 100%"
+  },
+  "collections": {
+    "settings": {
+      "label": "الإعدادات", "kind": "object",
+      "fields": {
+        "organization": { "t": "str", "min": 1, "max": 120, "label": "اسم المؤسسة" },
+        "lastBackupAt": { "t": "iso", "null": true, "quiet": true, "label": "تاريخ آخر نسخة احتياطية" },
+        "schema": { "t": "num", "int": true, "min": 1, "max": 99, "label": "إصدار البيانات" },
+        "attendancePaid": { "t": "map", "key": "status", "max": 10, "of": { "t": "bool" }, "label": "احتساب الحضور" },
+        "retentionMonths": { "t": "num", "int": true, "min": 60, "max": 240, "label": "مدة الاحتفاظ ببيانات الموظفين السابقين (شهر)" }
+      }
+    },
+    "companies": {
+      "label": "الشركات", "kind": "array", "rates": "partners",
+      "fields": {
+        "id": { "t": "id", "req": true },
+        "name": { "t": "str", "min": 1, "max": 120, "req": true, "label": "الاسم" },
+        "monthlyRevenue": { "t": "num", "min": 0, "max": 1000000000, "label": "الإيراد الشهري" },
+        "taxRate": { "t": "num", "min": 0, "max": 100, "label": "نسبة الضريبة" },
+        "taxBasis": { "t": "enum", "in": ["gross", "net", "none"], "label": "أساس الضريبة" },
+        "active": { "t": "bool", "label": "نشطة" },
+        "partners": {
+          "t": "list", "max": 200, "label": "الشركاء",
+          "of": { "t": "obj", "fields": {
+            "id": { "t": "id", "req": true },
+            "name": { "t": "str", "min": 1, "max": 120, "req": true, "label": "اسم الشريك" },
+            "rate": { "t": "num", "min": 0, "max": 100, "req": true, "label": "النسبة" }
+          } }
+        }
+      }
+    },
+    "employees": {
+      "label": "الموظفون", "kind": "array",
+      "fields": {
+        "id": { "t": "id", "req": true },
+        "employeeNo": { "t": "str", "max": 40, "pii": true, "label": "الرقم الوظيفي" },
+        "name": { "t": "str", "min": 1, "max": 120, "req": true, "pii": true, "label": "الاسم" },
+        "companyId": { "t": "ref", "to": "companies", "req": true, "label": "الشركة" },
+        "job": { "t": "str", "max": 80, "label": "الوظيفة" },
+        "dailyRate": { "t": "num", "min": 0, "max": 1000000, "req": true, "label": "قيمة اليوم" },
+        "phone": { "t": "str", "max": 20, "pat": "^[0-9+]*$", "pii": true, "label": "رقم الهاتف" },
+        "active": { "t": "bool", "label": "نشط" }
+      }
+    },
+    "attendance": {
+      "label": "الحضور", "kind": "map", "key": "month",
+      "of": { "t": "map", "key": "employees", "of": { "t": "map", "key": "day", "max": 31, "of": { "t": "enum", "in": "statuses" } } }
+    },
+    "loans": {
+      "label": "السلف", "kind": "array",
+      "fields": {
+        "id": { "t": "id", "req": true },
+        "employeeId": { "t": "ref", "to": "employees", "req": true, "label": "الموظف" },
+        "companyId": { "t": "ref", "to": "companies", "req": true, "label": "الشركة" },
+        "date": { "t": "date", "req": true, "label": "التاريخ" },
+        "amount": { "t": "num", "min": 0.01, "max": 1000000000, "req": true, "label": "المبلغ" },
+        "repaid": { "t": "num", "min": 0, "max": 1000000000, "label": "المسدد" },
+        "month": { "t": "month", "req": true, "label": "الشهر الذي تُخصم منه" },
+        "note": { "t": "str", "max": 1000, "noOld": true, "label": "ملاحظات" }
+      }
+    },
+    "cash": {
+      "label": "الخزينة", "kind": "array",
+      "fields": {
+        "id": { "t": "id", "req": true },
+        "companyId": { "t": "ref", "to": "companies", "req": true, "label": "الشركة" },
+        "date": { "t": "date", "req": true, "label": "التاريخ" },
+        "category": { "t": "str", "max": 80, "label": "البند" },
+        "income": { "t": "num", "min": 0, "max": 1000000000, "req": true, "label": "الإيراد" },
+        "expense": { "t": "num", "min": 0, "max": 1000000000, "req": true, "label": "المنصرف" },
+        "balance": { "t": "num", "min": -1000000000000, "max": 1000000000000, "quiet": true, "label": "الرصيد" },
+        "holder": { "t": "str", "max": 120, "label": "بيد من" },
+        "description": { "t": "str", "max": 500, "noOld": true, "label": "البيان" },
+        "ref": { "t": "str", "max": 120, "pat": "^((LOAN|REV|EXP|TR|PP|PAY|ILN|ILR)-[A-Za-z0-9_.:-]+)?$", "label": "السجل المرتبط" },
+        "note": { "t": "str", "max": 1000, "noOld": true, "label": "ملاحظات" }
+      }
+    },
+    "expenses": {
+      "label": "المصروفات", "kind": "array",
+      "fields": {
+        "id": { "t": "id", "req": true },
+        "companyId": { "t": "ref", "to": "companies", "req": true, "label": "الشركة" },
+        "date": { "t": "date", "req": true, "label": "التاريخ" },
+        "month": { "t": "month", "req": true, "label": "الشهر" },
+        "amount": { "t": "num", "min": 0.01, "max": 1000000000, "req": true, "label": "المبلغ" },
+        "description": { "t": "str", "max": 500, "noOld": true, "label": "البيان" },
+        "holder": { "t": "str", "max": 120, "label": "بيد من" },
+        "note": { "t": "str", "max": 1000, "noOld": true, "label": "ملاحظات" }
+      }
+    },
+    "revenues": {
+      "label": "الإيرادات", "kind": "array",
+      "fields": {
+        "id": { "t": "id", "req": true },
+        "companyId": { "t": "ref", "to": "companies", "req": true, "label": "الشركة" },
+        "date": { "t": "date", "req": true, "label": "التاريخ" },
+        "month": { "t": "month", "req": true, "label": "الشهر" },
+        "amount": { "t": "num", "min": 0.01, "max": 1000000000, "req": true, "label": "المبلغ" },
+        "description": { "t": "str", "max": 500, "noOld": true, "label": "البيان" },
+        "note": { "t": "str", "max": 1000, "noOld": true, "label": "ملاحظات" }
+      }
+    },
+    "transfers": {
+      "label": "التحويلات", "kind": "array", "differ": ["fromCompanyId", "toCompanyId"],
+      "fields": {
+        "id": { "t": "id", "req": true },
+        "date": { "t": "date", "req": true, "label": "التاريخ" },
+        "fromCompanyId": { "t": "ref", "to": "companies", "req": true, "label": "من شركة" },
+        "toCompanyId": { "t": "ref", "to": "companies", "req": true, "label": "إلى شركة" },
+        "amount": { "t": "num", "min": 0.01, "max": 1000000000, "req": true, "label": "المبلغ" },
+        "description": { "t": "str", "max": 500, "noOld": true, "label": "البيان" }
+      }
+    },
+    "partnerPayments": {
+      "label": "مدفوعات الشركاء", "kind": "array",
+      "fields": {
+        "id": { "t": "id", "req": true },
+        "companyId": { "t": "ref", "to": "companies", "req": true, "label": "الشركة" },
+        "partnerId": { "t": "ref", "to": "partners", "req": true, "label": "الشريك" },
+        "amount": { "t": "num", "min": 0.01, "max": 1000000000, "req": true, "label": "المبلغ" },
+        "month": { "t": "month", "req": true, "label": "الشهر" },
+        "date": { "t": "date", "req": true, "label": "التاريخ" },
+        "note": { "t": "str", "max": 1000, "noOld": true, "label": "ملاحظات" }
+      }
+    },
+    "partnerAdjustments": {
+      "label": "مبالغ الشركاء", "kind": "array",
+      "fields": {
+        "id": { "t": "id", "req": true },
+        "companyId": { "t": "ref", "to": "companies", "req": true, "label": "الشركة" },
+        "partnerId": { "t": "ref", "to": "partners", "req": true, "label": "الشريك" },
+        "month": { "t": "month", "req": true, "label": "الشهر" },
+        "amount": { "t": "num", "min": -1000000000, "max": 1000000000, "req": true, "label": "المبلغ" },
+        "note": { "t": "str", "max": 1000, "noOld": true, "label": "ملاحظات" },
+        "date": { "t": "date", "req": true, "label": "التاريخ" }
+      }
+    },
+    "interLoans": {
+      "label": "السلف بين الشركات", "kind": "array", "differ": ["fromCompanyId", "toCompanyId"],
+      "fields": {
+        "id": { "t": "id", "req": true },
+        "date": { "t": "date", "req": true, "label": "التاريخ" },
+        "fromCompanyId": { "t": "ref", "to": "companies", "req": true, "label": "المُسلِّفة" },
+        "toCompanyId": { "t": "ref", "to": "companies", "req": true, "label": "المستلفة" },
+        "amount": { "t": "num", "min": 0.01, "max": 1000000000, "req": true, "label": "المبلغ" },
+        "description": { "t": "str", "max": 500, "noOld": true, "label": "البيان" },
+        "note": { "t": "str", "max": 1000, "noOld": true, "label": "ملاحظات" }
+      }
+    },
+    "interRepays": {
+      "label": "سداد السلف بين الشركات", "kind": "array", "differ": ["fromCompanyId", "toCompanyId"],
+      "fields": {
+        "id": { "t": "id", "req": true },
+        "loanId": { "t": "ref", "to": "interLoans", "req": true, "label": "السلفة" },
+        "date": { "t": "date", "req": true, "label": "التاريخ" },
+        "fromCompanyId": { "t": "ref", "to": "companies", "req": true, "label": "من شركة" },
+        "toCompanyId": { "t": "ref", "to": "companies", "req": true, "label": "إلى شركة" },
+        "amount": { "t": "num", "min": 0.01, "max": 1000000000, "req": true, "label": "المبلغ" },
+        "note": { "t": "str", "max": 1000, "noOld": true, "label": "ملاحظات" }
+      }
+    },
+    "payroll": {
+      "label": "المرتبات", "kind": "map", "key": "month",
+      "of": { "t": "obj", "fields": {
+        "items": { "t": "map", "key": "employees", "label": "كشف", "of": { "t": "obj", "fields": {
+          "allowance": { "t": "num", "min": 0, "max": 1000000, "label": "بدلات" },
+          "bonus": { "t": "num", "min": 0, "max": 1000000, "label": "حوافز" },
+          "deduction": { "t": "num", "min": 0, "max": 1000000, "label": "خصومات" },
+          "paid": { "t": "bool", "label": "تم الصرف" },
+          "snapshot": { "t": "obj", "quiet": true, "label": "مفردات المرتب وقت الصرف", "fields": {
+            "days": { "t": "num", "min": 0, "max": 31 },
+            "daily": { "t": "num", "min": 0, "max": 1000000 },
+            "basic": { "t": "num", "min": 0, "max": 31000000 },
+            "allowance": { "t": "num", "min": 0, "max": 1000000 },
+            "bonus": { "t": "num", "min": 0, "max": 1000000 },
+            "gross": { "t": "num", "min": 0, "max": 1000000000 },
+            "loan": { "t": "num", "min": 0, "max": 1000000000 },
+            "deduction": { "t": "num", "min": 0, "max": 1000000 },
+            "net": { "t": "num", "min": 0, "max": 1000000000, "label": "الصافي" },
+            "carry": { "t": "num", "min": 0, "max": 1000000000 }
+          } },
+          "alloc": { "t": "list", "max": 500, "quiet": true, "label": "سلف مخصومة", "of": { "t": "obj", "fields": {
+            "id": { "t": "id", "req": true }, "amt": { "t": "num", "min": 0, "max": 1000000000, "req": true } } } },
+          "rolled": { "t": "list", "max": 500, "quiet": true, "label": "سلف مرحّلة", "of": { "t": "obj", "fields": {
+            "id": { "t": "id", "req": true }, "from": { "t": "month", "req": true } } } }
+        } } },
+        "netTotal": { "t": "num", "min": 0, "max": 1000000000000, "label": "صافي الشهر" },
+        "grossTotal": { "t": "num", "min": 0, "max": 1000000000000, "label": "إجمالي الشهر" },
+        "approvedAt": { "t": "iso", "null": true, "label": "وقت الاعتماد" }
+      } }
+    },
+    "settlements": {
+      "label": "التسويات", "kind": "map", "key": "month",
+      "of": { "t": "obj", "fields": {} }
+    }
+  }
+}
